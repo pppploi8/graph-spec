@@ -1,0 +1,6 @@
+.graph-spec/
+__pycache__/
+*.pyc
+graph-spec.zip
+.DS_Store
+Thumbs.db

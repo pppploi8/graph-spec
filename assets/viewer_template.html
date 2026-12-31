@@ -1,0 +1,1268 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>需求图查看器</title>
+<style>
+:root{
+  --bg:#f3f5fa; --panel:#fff; --ink:#162136; --muted:#69758c; --line:#e4e9f2; --soft:#f7f9fd;
+  --blue:#3455db;
+}
+*{box-sizing:border-box}
+html,body{height:100%;margin:0}
+body{font-family:"Noto Sans SC","PingFang SC","Microsoft YaHei",system-ui,sans-serif;background:var(--bg);color:var(--ink);overflow:hidden}
+button{font:inherit;cursor:pointer}
+.app{height:100vh;display:flex;flex-direction:column}
+header{height:64px;flex:0 0 64px;display:flex;align-items:center;gap:16px;padding:0 18px;background:rgba(255,255,255,.95);border-bottom:1px solid var(--line);z-index:5}
+.brand{display:flex;align-items:center;gap:11px;min-width:250px}
+.brand-mark{width:36px;height:36px;border-radius:11px;background:linear-gradient(135deg,#3455db,#7c5cff);display:grid;place-items:center;color:#fff;font-weight:800;font-size:15px;box-shadow:0 6px 14px rgba(52,85,219,.23)}
+.brand h1{font-size:15px;margin:0;letter-spacing:.01em}
+.brand p{font-size:11px;color:var(--muted);margin:3px 0 0}
+.tabs{display:flex;gap:5px;background:#edf1f8;padding:4px;border-radius:11px}
+.tab{border:0;background:transparent;padding:7px 13px;border-radius:8px;font-size:12px;font-weight:600;color:#58647c}
+.tab.active{background:#fff;color:var(--blue);box-shadow:0 2px 8px rgba(30,50,95,.1)}
+.stats{margin-left:auto;display:flex;gap:12px;align-items:center;color:var(--muted);font-size:11px;white-space:nowrap}
+.stats b{color:var(--ink);font-size:12px}
+.stat-dot{width:8px;height:8px;border-radius:99px;display:inline-block;margin-right:3px}
+.layout{flex:1;min-height:0;display:grid;grid-template-columns:268px minmax(0,1fr) 428px;gap:12px;padding:12px}
+.panel{background:var(--panel);border:1px solid var(--line);border-radius:14px;box-shadow:0 3px 18px rgba(28,43,78,.035);min-height:0}
+.left{overflow:hidden;display:flex;flex-direction:column}
+.left-head{padding:13px 13px 10px;border-bottom:1px solid var(--line)}
+.left-head h2{font-size:13px;margin:0 0 9px;color:#33405a;display:flex;justify-content:space-between}
+.left-head h2 em{font-style:normal;font-weight:500;color:var(--muted);font-size:11px}
+.search{width:100%;height:35px;border:1px solid #dfe5f0;background:#f8faff;border-radius:10px;padding:0 10px;font-size:12px}
+.search:focus{outline:none;border-color:#8ea6fa;background:#fff;box-shadow:0 0 0 3px rgba(52,85,219,.08)}
+.tree-scroll{flex:1;overflow:auto;padding:8px 7px 18px}
+.tree-item{border:0;background:transparent;width:100%;text-align:left;display:flex;align-items:flex-start;gap:6px;padding:5px 7px;border-radius:8px;font-size:11.5px;color:#516078;line-height:1.35}
+.tree-item:hover{background:#f4f7fc;color:#283655}
+.tree-item.active{background:#edf2ff;color:#2948c7;font-weight:650}
+.tree-item .sdot{width:7px;height:7px;border-radius:99px;flex:0 0 7px;margin-top:4px}
+.tree-item .tid{font-family:Consolas,monospace;font-size:10px;color:#8e9ab0;flex:0 0 auto;padding-top:1px}
+.tree-item.active .tid{color:#5e78dd}
+.tree-item .ttl{flex:1;overflow:hidden;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical}
+.tree-item .type-tag{font-size:9px;color:#a0aabd;flex:0 0 auto;padding-top:1px}
+.center{position:relative;overflow:hidden;display:flex;flex-direction:column}
+.view{display:none;height:100%;min-height:0}
+.view.active{display:flex;flex-direction:column}
+#graphView.active{display:block}
+.graph-wrap{position:relative;width:100%;height:100%;border-radius:14px;overflow:hidden;touch-action:none;overscroll-behavior:contain;background:
+ radial-gradient(circle at 1px 1px,#dce3ef 1px,transparent 0) 0 0/22px 22px,
+ linear-gradient(180deg,#fbfcff,#f7f9ff)}
+#graphSvg{width:100%;height:100%;display:block;cursor:grab;touch-action:none;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none;-webkit-user-drag:none}
+#graphSvg *{touch-action:none;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none;-webkit-user-drag:none}
+#graphSvg.dragging{cursor:grabbing}
+#graphSvg.dragging .node{cursor:grabbing}
+.hint{position:absolute;right:14px;top:12px;display:flex;flex-wrap:wrap;align-items:center;gap:6px;max-width:calc(100% - 28px);background:rgba(255,255,255,.9);border:1px solid #e4e9f3;border-radius:10px;padding:6px 9px;font-size:10.5px;color:#7d899f}
+.hint button{border:1px solid #d5deee;background:#fff;color:#5a6f9e;border-radius:7px;padding:2px 7px;font-size:10px;line-height:1.4}
+.hint button:hover{background:#f2f6ff;border-color:#b9c9f4}
+.legend{position:absolute;left:14px;bottom:13px;background:rgba(255,255,255,.93);border:1px solid #e3e8f2;border-radius:11px;padding:8px 11px;display:flex;flex-wrap:wrap;gap:7px 12px;max-width:560px;font-size:10.5px;color:#64708a;box-shadow:0 4px 16px rgba(28,43,78,.06)}
+.legend span{display:inline-flex;align-items:center;gap:4px}
+.lg-dot{width:8px;height:8px;border-radius:99px;display:inline-block}
+.lg-block{width:13px;height:10px;border-radius:3px;display:inline-block;border:1px solid rgba(15,40,30,.18);vertical-align:-1px}
+.lg-border{width:10px;height:10px;border-radius:3px;display:inline-block;border:2px solid;background:transparent;vertical-align:-1px}
+.lg-line{width:18px;border-top:2px solid #9eb0f0;display:inline-block}
+.lg-line.link{border-top:2px dashed #d19a3f}
+.lg-line.tree{border-top:2px solid #cbd5e3}
+.scroll-view{height:100%;overflow:auto;padding:20px 22px 26px;background:#fbfcff;border-radius:14px}
+.scroll-view h2{font-size:17px;margin:0 0 4px}
+.scroll-view .sub{font-size:11.5px;color:var(--muted);margin:0 0 15px;line-height:1.55}
+.pending-card,.gap-card{background:#fff;border:1px solid #e3e9f4;border-radius:12px;padding:11px 13px;margin-bottom:8px;cursor:pointer}
+.pending-card:hover,.gap-card:hover{border-color:#aebdf5;box-shadow:0 4px 14px rgba(48,72,140,.08)}
+.pending-card.active{border-color:#6f8ff3;box-shadow:0 0 0 3px rgba(52,85,219,.09)}
+.pc-top{display:flex;align-items:center;gap:7px;margin-bottom:5px}
+.pc-id{font-family:Consolas,monospace;font-size:10px;font-weight:700;color:#5c73c5}
+.pc-type{font-size:9.5px;background:#f1f4fa;color:#7d899f;border-radius:5px;padding:2px 5px}
+.pc-state{margin-left:auto;font-size:9.5px;border-radius:99px;padding:2px 7px;background:#f1f5f9;color:#556274;border:1px solid #d7dde7}
+.pc-state.review{background:#fef9c3;color:#854d0e;border-color:#fde047}
+.pc-state.ok{background:#eafaf2;color:#14845a;border-color:#bfe8d6}
+.pc-state.fail{background:#fff0ed;color:#b74c3f;border-color:#f0c9c4}
+.pc-state.test-pending{background:#f1f5f9;color:#64748b;border-color:#d7dde7}
+.pc-title{font-size:12.5px;font-weight:650;color:#23304a;margin-bottom:4px}
+.pc-sub{font-size:10.5px;color:#8c98ad;white-space:pre-wrap;word-break:break-word}
+.gap-section{margin-bottom:18px}
+.gap-section h3{font-size:12px;color:#59657c;margin:0 0 8px;letter-spacing:.04em}
+.gap-card{font-size:11.5px;color:#4e5b72;line-height:1.55}
+.gap-card .gid{font-family:Consolas,monospace;font-size:10px;color:#5c73c5;font-weight:700;margin-right:5px}
+.gap-card ul{margin:5px 0 0;padding-left:16px}
+.right{display:flex;flex-direction:column;overflow:hidden}
+.detail-head{padding:15px 17px 12px;border-bottom:1px solid var(--line);background:linear-gradient(180deg,#fff,#fbfcff)}
+.crumb{display:flex;flex-wrap:wrap;align-items:center;gap:5px;font-size:10.5px;color:#8a96ac;margin-bottom:7px}
+.crumb button{border:0;background:transparent;padding:0;color:#6680d2;font-size:10.5px;font-weight:600}
+.crumb button:hover{text-decoration:underline}
+.idline{display:flex;align-items:center;gap:6px;flex-wrap:wrap;margin-bottom:5px}
+.nid{font-family:Consolas,monospace;font-size:10px;font-weight:700;color:#3657cb;background:#edf2ff;border-radius:6px;padding:3px 6px}
+.ntype{font-size:10px;border-radius:6px;padding:3px 7px;background:#f1f4fa;color:#748097}
+.nstate{font-size:10px;border-radius:99px;padding:3px 8px;border:1px solid #d7dde7;background:#f1f5f9;color:#556274}
+.nstate.confirmed{background:#eafaf2;color:#14845a;border-color:#bfe8d6}
+.nstate.needs_review{background:#fef9c3;color:#854d0e;border-color:#fde047}
+.detail-head h2{font-size:17px;line-height:1.35;margin:3px 0 9px}
+.actions{display:flex;flex-wrap:wrap;gap:6px}
+.btn{border:1px solid #d9e2f2;background:#fff;color:#4660a7;border-radius:8px;padding:6px 10px;font-size:11px;font-weight:600}
+.btn:hover{background:#f2f6ff;border-color:#b9c9f4}
+.btn.primary{background:#3455db;border-color:#3455db;color:#fff}
+.btn.primary:hover{background:#2948c7}
+.btn.green{background:#16855b;border-color:#16855b;color:#fff}
+.btn.green:hover{background:#116f4b}
+.detail-scroll{flex:1;overflow:auto;padding:14px 17px 28px}
+.section{margin-bottom:18px}
+.section h3{font-size:11px;letter-spacing:.08em;color:#7b879e;margin:0 0 8px;display:flex;align-items:center;gap:6px}
+.section h3::after{content:"";height:1px;background:#e7ecf5;flex:1}
+.box{border:1px solid #e7ecf6;border-radius:10px;background:#fff;padding:10px 11px;font-size:11.5px;line-height:1.7;color:#46546d;white-space:pre-wrap;word-break:break-word}
+.question-box{border:1px solid #f0d58f;border-radius:10px;background:#fffdf5;padding:10px 11px;font-size:11.5px;line-height:1.7;color:#5b4a1f;word-break:break-word}
+.ml-line{white-space:pre-wrap;word-break:break-word}
+.question-box .ml-line + .ml-line{margin-top:5px}
+.box .ml-line + .ml-line,.decision-saved .ml-line + .ml-line{margin-top:2px}
+.decision-wrap{margin-top:9px}
+.decision-label{font-size:10.5px;font-weight:700;color:#7b879e;margin-bottom:5px}
+.decision-input{width:100%;box-sizing:border-box;min-height:84px;border:1px solid #d7dfee;border-radius:10px;padding:9px 10px;font:inherit;font-size:11.5px;line-height:1.65;color:#2f3b52;background:#fff;resize:vertical;outline:none}
+.decision-input:focus{border-color:#6d8bf0;box-shadow:0 0 0 3px rgba(52,85,219,.10)}
+.decision-actions{display:flex;align-items:center;gap:8px;margin-top:7px}
+.decision-status{font-size:10.5px;color:#7b879e}
+.decision-saved{border:1px solid #e7ecf6;border-radius:10px;background:#fff;padding:10px 11px;font-size:11.5px;line-height:1.7;color:#46546d;white-space:pre-wrap;word-break:break-word}
+.table-wrap{border:1px solid #e7ecf6;border-radius:10px;overflow:hidden;background:#fff}
+.field-table{width:100%;border-collapse:collapse;table-layout:fixed;font-size:11px;line-height:1.55;color:#46546d}
+.field-table th{background:#f4f7fd;color:#748097;font-weight:700;text-align:left;padding:6px 8px;border-bottom:1px solid #e3eaf6;font-size:10px}
+.field-table td{padding:7px 8px;border-bottom:1px solid #eef2f9;vertical-align:top;white-space:pre-wrap;word-break:break-word}
+.field-table tr:last-child td{border-bottom:0}
+.field-table .ft-name{width:26%;font-family:Consolas,monospace;font-weight:700;color:#3657cb;word-break:break-all}
+.field-table .ft-type{width:23%;font-family:Consolas,monospace;color:#0e7490;word-break:break-all}
+.field-table .ft-desc{width:51%}
+.field-table .ft-raw{color:#7c8798}
+.diff-wrap{border:1px solid #f0d58f;border-radius:10px;background:#fffdf5;padding:10px 11px}
+.diff-hint{font-size:10.5px;color:#8a6d1f;line-height:1.55;margin-bottom:8px}
+.diff-field{margin-top:11px}
+.diff-field:first-of-type{margin-top:0}
+.diff-field-title{font-size:10.5px;font-weight:700;color:#6b5a2b;margin-bottom:5px}
+.diff-field-note{font-weight:500;color:#a18a50;margin-left:4px}
+.diff-view{border:1px solid #e6dfc8;border-radius:8px;overflow:auto;background:#fff;max-height:340px}
+.diff-line{display:flex;min-height:20px;white-space:pre-wrap;word-break:break-word}
+.diff-line.same{color:#5b687e}
+.diff-line.del{background:#fff0ee}
+.diff-line.add{background:#ecfbf2}
+.diff-gutter{flex:0 0 20px;text-align:center;color:#9aa6b9;user-select:none;font-family:Consolas,monospace;font-size:10.5px}
+.diff-line.del .diff-gutter{color:#c0392b}
+.diff-line.add .diff-gutter{color:#16855b}
+.diff-text{flex:1;min-width:0;padding:1px 7px 1px 0;white-space:pre-wrap;word-break:break-word;font-size:11px;line-height:1.65}
+.diff-line.del .diff-text{color:#9f2f24}
+.diff-line.add .diff-text{color:#0f6b48}
+.diff-line.mod{background:#f8faff}
+.diff-line.mod .diff-gutter{color:#7b879e}
+.diff-word{border-radius:3px;padding:0 1px}
+.diff-word.del{background:#ffd9d4;color:#9f2f24;text-decoration:line-through;text-decoration-color:#d88a80}
+.diff-word.add{background:#c9f5dc;color:#0f6b48}
+.note{font-size:10.5px;color:#95a1b5;margin-top:5px}
+.empty{font-size:11.5px;color:#99a4b7;padding:4px 0}
+.chip-wrap{display:flex;flex-wrap:wrap;gap:5px}
+.chip{border:1px solid #dfe6f3;background:#fff;border-radius:8px;padding:4px 7px;display:inline-flex;align-items:center;gap:5px;font-size:10.5px;color:#405173;text-align:left}
+.chip:hover{border-color:#a2b5ee;background:#f5f8ff}
+.chip .cid{font-family:Consolas,monospace;font-size:9.5px;color:#6079cf;font-weight:700}
+.chip .cdot{width:6px;height:6px;border-radius:99px}
+.chip .cttl{max-width:235px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.toast{position:fixed;left:50%;bottom:34px;transform:translate(-50%,20px);background:#172238;color:#fff;padding:9px 15px;border-radius:10px;font-size:12px;opacity:0;pointer-events:none;transition:.2s;z-index:30;box-shadow:0 6px 20px rgba(10,20,40,.25)}
+.toast.show{opacity:1;transform:translate(-50%,0)}
+.edge{fill:none;stroke-linecap:round}
+.edge-tree{stroke:#ccd6e5;stroke-width:1.15;opacity:.6}
+.edge-link{stroke:#9fb2ee;stroke-width:1.15;opacity:.22}
+.edge-constrains{stroke:#d49a3d;stroke-dasharray:5 4}
+.edge-relates{stroke:#9aa7bd}
+.edge.dim{opacity:.05}
+.edge.active{opacity:.95;stroke-width:1.9}
+.edge-label{font-size:9px;fill:#55637e;text-anchor:middle;paint-order:stroke;stroke:#fbfcff;stroke-width:3px;font-weight:500}
+.node{cursor:grab;transition:opacity .15s}
+.node.dim{opacity:.22}
+.node rect.box{filter:drop-shadow(0 3px 6px rgba(30,50,90,.09))}
+.node.selected rect.box{stroke-width:2.3}
+.node.related rect.box{stroke-width:1.8}
+.node text.nidtxt{font-family:Consolas,monospace;font-size:8.5px;font-weight:700}
+.node text.ntitle{font-size:10.5px;font-weight:700}
+.node text.nstate-txt{font-size:8px}
+@media(max-width:1180px){.layout{grid-template-columns:235px minmax(0,1fr) 360px}.stats{display:none}}
+@media(max-width:900px){
+  body{overflow:auto}
+  .app{height:auto;min-height:100vh}
+  header{height:auto;flex-wrap:wrap;padding:10px 12px;gap:8px}
+  .brand{min-width:0;flex:1}
+  .brand p{display:none}
+  .tabs{order:3;flex:0 0 100%;width:100%;overflow-x:auto}
+  .tab{flex:1;white-space:nowrap;padding:7px 6px;font-size:12px}
+  .layout{display:flex;flex-direction:column;padding:8px;gap:8px}
+  .center{order:1;height:min(68vh,620px);min-height:420px}
+  .right{order:2;height:auto;overflow:visible}
+  .detail-scroll{overflow:visible}
+  .left{order:3;height:auto;max-height:230px}
+  .legend{display:none}
+  .hint{font-size:10px;right:8px;top:8px;padding:5px 7px}
+}
+</style>
+</head>
+<body>
+<div class="app">
+  <header>
+    <div class="brand">
+      <div class="brand-mark">图</div>
+      <div><h1 id="projectTitle">需求图</h1><p>graph-spec · Web 需求图</p></div>
+    </div>
+    <div class="tabs" id="tabs">
+      <button class="tab active" data-mode="graph">关系图</button>
+      <button class="tab" data-mode="pending">待审核</button>
+      <button class="tab" data-mode="accept">验收总览</button>
+      <button class="tab" data-mode="coverage">覆盖检查</button>
+    </div>
+    <div class="stats" id="stats"></div>
+  </header>
+  <main class="layout">
+    <aside class="panel left">
+      <div class="left-head">
+        <h2>节点目录 <em id="treeCount"></em></h2>
+        <input class="search" id="search" placeholder="搜索编号或标题…">
+      </div>
+      <div class="tree-scroll" id="tree"></div>
+    </aside>
+    <section class="panel center">
+      <div class="view active" id="graphView">
+        <div class="graph-wrap">
+          <svg id="graphSvg"></svg>
+          <div class="hint"><span>拖节点调位置 · 拖空白平移 · 滚轮/双指缩放</span><button id="resetLayout" type="button">重置布局</button></div>
+          <div class="legend">
+            <span><i class="lg-block" style="background:#4ade80"></i>已审核</span>
+            <span><i class="lg-block" style="background:#e5e7eb"></i>未审核</span>
+            <span><i class="lg-block" style="background:#fde68a"></i>需复核</span>
+            <span><i class="lg-border" style="border-color:#6d28d9"></i>功能</span>
+            <span><i class="lg-border" style="border-color:#1d4ed8"></i>页面</span>
+            <span><i class="lg-border" style="border-color:#0e7490"></i>控制器</span>
+            <span><i class="lg-border" style="border-color:#b45309"></i>后台服务</span>
+            <span><i class="lg-border" style="border-color:#be185d"></i>数据库表</span>
+            <span><i class="lg-dot" style="background:#0e9bd6;border:1px solid #fff;box-shadow:0 0 0 1px #cbd5e3"></i>测试通过</span>
+            <span><i class="lg-dot" style="background:#dc2626;border:1px solid #fff;box-shadow:0 0 0 1px #cbd5e3"></i>测试不通过</span>
+            <span><i class="lg-line tree"></i>包含</span>
+            <span><i class="lg-line link"></i>依赖 / 引用</span>
+          </div>
+        </div>
+      </div>
+      <div class="view" id="pendingView"><div class="scroll-view" id="pendingScroll"></div></div>
+      <div class="view" id="acceptView"><div class="scroll-view" id="acceptScroll"></div></div>
+      <div class="view" id="coverageView"><div class="scroll-view" id="coverageScroll"></div></div>
+    </section>
+    <aside class="panel right">
+      <div class="detail-head" id="detailHead"></div>
+      <div class="detail-scroll" id="detailScroll"></div>
+    </aside>
+  </main>
+</div>
+<div class="toast" id="toast"></div>
+<script>
+const DATA = __GRAPH_DATA__;
+const INITIAL_VERSION = __GRAPH_VERSION__;
+const NODES = DATA.nodes || [];
+const LINKS = DATA.links || [];
+const NODE = Object.fromEntries(NODES.map(n => [n.id, n]));
+const TYPE_LABEL = {feature:'功能', page:'页面', controller:'控制器', service:'后台服务', table:'数据库表'};
+const TYPE_COLOR = {feature:'#6d28d9', page:'#1d4ed8', controller:'#0e7490', service:'#b45309', table:'#be185d'};
+const CONTENT_TITLE = {feature:'功能目标', page:'页面说明与布局', controller:'控制器功能逻辑', service:'后台服务说明', table:'字段定义'};
+const STATE_LABEL = {proposed:'未审核', confirmed:'已审核', needs_review:'需复核'};
+const STATE_COLOR = {proposed:'#64748b', confirmed:'#16855b', needs_review:'#ca8a04'};
+const STATE_BG = {proposed:'#e5e7eb', confirmed:'#4ade80', needs_review:'#fde68a'};
+const STATE_TEXT = {proposed:'#1f2937', confirmed:'#0b3d24', needs_review:'#4a3200'};
+const TEST_LABEL = {pending:'未测', pass:'测试通过', fail:'测试不通过'};
+const TEST_COLOR = {pending:'#9aa6b9', pass:'#0e9bd6', fail:'#dc2626'};
+const LIVE = location.protocol === 'http:' || location.protocol === 'https:';
+let graphVersion = (typeof INITIAL_VERSION === 'undefined') ? null : INITIAL_VERSION;
+let graphSyncBusy = false;
+function testStatus(n){ return (n && n.test_status) || 'pending'; }
+const LINK_LABEL = {depends:'依赖', constrains:'约束', relates:'相关'};
+
+const state = {mode:'graph', selected:'', search:'', pos:{}, manualPos:{}, transform:{x:0,y:0,k:1}, dragged:false, didFit:false, decisionDrafts:{}};
+const svg = document.getElementById('graphSvg');
+const viewport = document.createElementNS('http://www.w3.org/2000/svg','g');
+svg.appendChild(viewport);
+
+function esc(s){return String(s==null?'':s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));}
+function multiline(s){return String(s==null?'':s).replace(/\r\n?/g,'\n').split('\n').map(line=>`<div class="ml-line">${line?esc(line):'<br>'}</div>`).join('');}
+function short(s,n){s=String(s||'');return s.length>n?s.slice(0,n)+'…':s;}
+function parseTableFields(text){
+  return String(text||'').replace(/\r\n?/g,'\n').split('\n').map(s=>s.trim()).filter(Boolean).map(line=>{
+    const parts=line.split(/\s*[|｜]\s*/);
+    if(parts.length>=3 && parts[0] && parts[1]) return {name:parts[0],type:parts[1],desc:parts.slice(2).join(' | ')};
+    return {raw:line};
+  });
+}
+function renderTableContent(text){
+  const rows=parseTableFields(text);
+  if(!rows.length) return '<div class="empty">这个节点还没有内容，复制节点名称发给 AI，让它继续展开。</div>';
+  return `<div class="table-wrap"><table class="field-table"><thead><tr><th>字段</th><th>类型</th><th>说明</th></tr></thead><tbody>${rows.map(r=>r.raw!==undefined?`<tr><td class="ft-raw" colspan="3">${multiline(r.raw)}</td></tr>`:`<tr><td class="ft-name">${esc(r.name)}</td><td class="ft-type">${esc(r.type)}</td><td class="ft-desc">${multiline(r.desc)}</td></tr>`).join('')}</tbody></table></div>`;
+}
+function childrenMap(){
+  const m = {};
+  NODES.forEach(n=>{ if(n.parent){ (m[n.parent]=m[n.parent]||[]).push(n); } });
+  Object.values(m).forEach(a=>a.sort((x,y)=>(x.created_at||'').localeCompare(y.created_at||'')||x.id.localeCompare(y.id)));
+  return m;
+}
+const CHILDREN = childrenMap();
+function kids(id){return CHILDREN[id]||[];}
+function nodePath(n){
+  const p=[]; let cur=n; const seen=new Set();
+  while(cur && !seen.has(cur.id)){ seen.add(cur.id); p.unshift(cur); cur=cur.parent?NODE[cur.parent]:null; }
+  return p;
+}
+function matches(n){
+  const q=state.search.trim().toLowerCase();
+  if(!q) return true;
+  return (n.id+' '+n.title+' '+(n.type||'')+' '+(n.content||'')+' '+(n.summary||'')+' '+(n.tests||'')+' '+(n.notes||'')+' '+(n.questions||'')+' '+(n.decision||'')).toLowerCase().includes(q);
+}
+function subtreeMatches(n){
+  if(matches(n)) return true;
+  return (kids(n.id)||[]).some(subtreeMatches);
+}
+function copyText(text, msg){
+  const done=()=>toast(msg||'已复制');
+  if(navigator.clipboard && navigator.clipboard.writeText){
+    navigator.clipboard.writeText(text).then(done).catch(()=>fallbackCopy(text,done));
+  } else fallbackCopy(text,done);
+}
+function fallbackCopy(text, cb){
+  const ta=document.createElement('textarea'); ta.value=text; ta.style.position='fixed'; ta.style.opacity='0';
+  document.body.appendChild(ta); ta.select();
+  try{ document.execCommand('copy'); }catch(e){}
+  document.body.removeChild(ta); cb();
+}
+let toastTimer=null;
+function toast(msg){
+  const t=document.getElementById('toast'); t.textContent=msg; t.classList.add('show');
+  clearTimeout(toastTimer); toastTimer=setTimeout(()=>t.classList.remove('show'),1600);
+}
+
+/* ---------- radial graph layout ---------- */
+const NODE_W = 136, NODE_H = 36;
+
+function layoutStorageKey(){
+  const title=(DATA.project&&DATA.project.title)||'';
+  return 'graph-spec:layout:v1:'+location.pathname+':'+title;
+}
+function loadManualPositions(){
+  try{
+    const raw=localStorage.getItem(layoutStorageKey());
+    const obj=raw?JSON.parse(raw):{};
+    state.manualPos=(obj && typeof obj==='object')?obj:{};
+  }catch(e){ state.manualPos={}; }
+}
+function saveManualPositions(){
+  try{ localStorage.setItem(layoutStorageKey(),JSON.stringify(state.manualPos)); }catch(e){}
+}
+function applyManualPositions(){
+  Object.keys(state.manualPos).forEach(id=>{
+    const m=state.manualPos[id], p=state.pos[id];
+    if(m && p && Number.isFinite(m.x) && Number.isFinite(m.y)){ p.x=m.x; p.y=m.y; }
+  });
+}
+
+function nodeExtent(id){
+  return {w: NODE_W, h: NODE_H};
+}
+function computeLayout(){
+  const pos = {};
+  const placed = new Set();
+  const allRoots = NODES.filter(n => !n.parent || !NODE[n.parent]);
+  if(!allRoots.length && NODES.length) allRoots.push(NODES[0]);
+
+  function collect(node, out, seen){
+    if(!node || seen.has(node.id)) return;
+    seen.add(node.id); out.push(node);
+    (kids(node.id)||[]).forEach(k=>collect(k, out, seen));
+  }
+  function leafWeight(node, seen=new Set()){
+    if(!node || seen.has(node.id)) return 1;
+    seen.add(node.id);
+    const ks = (kids(node.id)||[]).filter(k=>!seen.has(k.id));
+    if(!ks.length) return 1;
+    let sum = 0; ks.forEach(k=>sum += leafWeight(k, new Set(seen)));
+    return Math.max(1, sum);
+  }
+  function localLayout(compNodes, root){
+    const local = {};
+    const inComp = new Set(compNodes.map(n=>n.id));
+    const childMap = {};
+    compNodes.forEach(n=>{
+      if(n.parent && inComp.has(n.parent)){ (childMap[n.parent]=childMap[n.parent]||[]).push(n); }
+    });
+    Object.values(childMap).forEach(a=>a.sort((x,y)=>(x.created_at||'').localeCompare(y.created_at||'')||x.id.localeCompare(y.id)));
+
+    // radial initial positions: root center, children fan out in all directions
+    function place(n, depth, theta, sector){
+      const radius = depth === 0 ? 0 : depth * 195;
+      local[n.id] = {x: Math.cos(theta)*radius, y: Math.sin(theta)*radius, depth, theta};
+      const ks = childMap[n.id] || [];
+      if(!ks.length) return;
+      if(depth === 0){
+        const weights = ks.map(k=>leafWeight(k));
+        const total = weights.reduce((a,b)=>a+b,0) || ks.length;
+        let cursor = -Math.PI/2;
+        ks.forEach((k, i)=>{
+          const w = weights[i] || 1;
+          const span = (Math.PI*2) * (w / total);
+          place(k, depth+1, cursor + span/2, span);
+          cursor += span;
+        });
+      } else {
+        const k = ks.length;
+        const span = k > 1 ? Math.min(Math.PI*1.45, Math.max(0.9, k*0.42)) : 0;
+        const step = k > 1 ? span/(k-1) : 0;
+        const start = theta - span/2;
+        ks.forEach((child, i)=>{
+          const ct = k > 1 ? start + i*step : theta;
+          place(child, depth+1, ct, span);
+        });
+      }
+    }
+    place(root, 0, 0, Math.PI*2);
+
+    // relax with elliptical collision separation + weak parent spring
+    const arr = compNodes.filter(n=>local[n.id]);
+    const rootId = root.id;
+    const halfW = arr.map(n => nodeExtent(n.id).w/2 + 7);
+    const halfH = arr.map(n => nodeExtent(n.id).h/2 + 8);
+    const ITER = arr.length > 160 ? 130 : 260;
+    for(let iter=0; iter<ITER; iter++){
+      const cool = 1 - iter/ITER;
+      const push = new Float64Array(arr.length*2);
+      for(let i=0;i<arr.length;i++){
+        const a = local[arr[i].id];
+        for(let j=i+1;j<arr.length;j++){
+          const b = local[arr[j].id];
+          const wx = halfW[i]+halfW[j], wy = halfH[i]+halfH[j];
+          let dx = a.x-b.x, dy = a.y-b.y;
+          let nx = dx/wx, ny = dy/wy;
+          let dist = Math.hypot(nx,ny);
+          if(dist < 1){
+            let ux, uy;
+            if(dist < 1e-4){
+              const ang = (i*1.7 + j*0.9 + 0.5);
+              ux = Math.cos(ang)/wx; uy = Math.sin(ang)/wy;
+            } else {
+              ux = nx/(wx*dist); uy = ny/(wy*dist);
+            }
+            const ul = Math.hypot(ux,uy) || 1; ux/=ul; uy/=ul;
+            const f = (1-dist) * 48 * (0.5 + 0.5*cool);
+            push[i*2] += ux*f; push[i*2+1] += uy*f;
+            push[j*2] -= ux*f; push[j*2+1] -= uy*f;
+          }
+        }
+      }
+      // parent spring
+      arr.forEach((n, i)=>{
+        if(!n.parent || !inComp.has(n.parent) || n.id===rootId) return;
+        const a = local[n.id], b = local[n.parent];
+        let dx=a.x-b.x, dy=a.y-b.y, d=Math.hypot(dx,dy)||0.01;
+        const target = 165 + (a.depth||1)*12;
+        const f = (d-target)*0.0075;
+        const ux=dx/d, uy=dy/d;
+        push[i*2] -= ux*f; push[i*2+1] -= uy*f;
+      });
+      arr.forEach((n,i)=>{
+        if(n.id===rootId){ local[n.id].x=0; local[n.id].y=0; return; }
+        const p=local[n.id];
+        p.x += Math.max(-26, Math.min(26, push[i*2]));
+        p.y += Math.max(-26, Math.min(26, push[i*2+1]));
+        // keep outward from center, prevent collapse into center
+        const r = Math.hypot(p.x,p.y);
+        const minR = Math.max(55, (p.depth||1)*95);
+        if(r < minR){
+          const ang = r>1 ? Math.atan2(p.y,p.x) : (p.theta||0);
+          p.x = Math.cos(ang)*minR; p.y = Math.sin(ang)*minR;
+        }
+      });
+    }
+    return local;
+  }
+
+  // build components; top-level features are independent roots
+  const components = [];
+  allRoots.forEach(r=>{
+    const out=[]; collect(r,out,placed);
+    if(out.length) components.push({root:r, nodes:out});
+  });
+  NODES.forEach(n=>{ if(!placed.has(n.id)){ const out=[]; collect(n,out,new Set()); placed.add(n.id); components.push({root:n,nodes:out}); }});
+
+  // 多个顶层入口按近似方形网格排布，避免多个根并排成一条超宽长图导致缩放到看不清
+  const laid = components.map(comp=>{
+    const local = localLayout(comp.nodes, comp.root);
+    let minX=1e9,maxX=-1e9,minY=1e9,maxY=-1e9;
+    comp.nodes.forEach(n=>{
+      const p=local[n.id]; if(!p) return;
+      const e=nodeExtent(n.id);
+      minX=Math.min(minX,p.x-e.w/2); maxX=Math.max(maxX,p.x+e.w/2);
+      minY=Math.min(minY,p.y-e.h/2); maxY=Math.max(maxY,p.y+e.h/2);
+    });
+    return {comp, local, minX, maxX, minY, maxY, w:maxX-minX, h:maxY-minY};
+  });
+  const count = laid.length || 1;
+  const cols = count <= 1 ? 1 : Math.ceil(Math.sqrt(count));
+  const rows = Math.ceil(count / cols);
+  const gap = 130;
+  const colW = new Array(cols).fill(0), rowH = new Array(rows).fill(0);
+  laid.forEach((it,i)=>{
+    const r=Math.floor(i/cols), c=i%cols;
+    colW[c]=Math.max(colW[c], it.w);
+    rowH[r]=Math.max(rowH[r], it.h);
+  });
+  const colX=[], rowY=[];
+  let cx=0, cy=0;
+  for(let c=0;c<cols;c++){ colX.push(cx); cx+=colW[c]+gap; }
+  for(let r=0;r<rows;r++){ rowY.push(cy); cy+=rowH[r]+gap; }
+  laid.forEach((it,i)=>{
+    const r=Math.floor(i/cols), c=i%cols;
+    const shiftX = colX[c] + (colW[c]-it.w)/2 - it.minX;
+    const shiftY = rowY[r] + (rowH[r]-it.h)/2 - it.minY;
+    it.comp.nodes.forEach(n=>{
+      const p=it.local[n.id]; if(!p) return;
+      pos[n.id] = {x:p.x+shiftX, y:p.y+shiftY, depth:p.depth, theta:p.theta};
+    });
+  });
+  state.pos = pos;
+  applyManualPositions();
+}
+function applyTransform(){ const t=state.transform; viewport.setAttribute('transform',`translate(${t.x} ${t.y}) scale(${t.k})`); }
+function graphBounds(){
+  const vals=[]; Object.keys(state.pos).forEach(id=>{
+    const p=state.pos[id], e=nodeExtent(id);
+    vals.push({minX:p.x-e.w/2, maxX:p.x+e.w/2, minY:p.y-e.h/2, maxY:p.y+e.h/2});
+  });
+  if(!vals.length) return {minX:0,maxX:0,minY:0,maxY:0};
+  return {
+    minX: Math.min(...vals.map(v=>v.minX))-36,
+    maxX: Math.max(...vals.map(v=>v.maxX))+36,
+    minY: Math.min(...vals.map(v=>v.minY))-28,
+    maxY: Math.max(...vals.map(v=>v.maxY))+28
+  };
+}
+function fitGraph(){
+  const r=svg.getBoundingClientRect(); if(!r.width||!r.height) return;
+  const b=graphBounds();
+  const pad=26;
+  const k=Math.min((r.width-pad*2)/(b.maxX-b.minX),(r.height-pad*2)/(b.maxY-b.minY),1.15);
+  const kk = r.width < 600 ? Math.max(0.72, Math.min(1.15, k)) : Math.max(0.22, Math.min(1.15, k));
+  const rootNode = NODES.find(n=>!n.parent) || NODES[0];
+  const anchor = r.width < 600 && rootNode ? state.pos[rootNode.id] : null;
+  const ax = anchor ? anchor.x : (b.minX+b.maxX)/2;
+  const ay = anchor ? anchor.y : (b.minY+b.maxY)/2;
+  state.transform={k:kk,x:r.width/2-ax*kk,y:r.height/2-ay*kk};
+  applyTransform();
+}
+function focusNode(id){
+  const p=state.pos[id]; if(!p) return;
+  const r=svg.getBoundingClientRect(); const k=Math.max(state.transform.k,0.95);
+  state.transform={k,x:r.width/2-p.x*k,y:r.height/2-p.y*k};
+  applyTransform();
+}
+function neighborSet(id){
+  const s=new Set([id]);
+  if(NODE[id] && NODE[id].parent) s.add(NODE[id].parent);
+  (kids(id)||[]).forEach(k=>s.add(k.id));
+  LINKS.forEach(l=>{ if(l.from===id) s.add(l.to); if(l.to===id) s.add(l.from); });
+  return s;
+}
+
+/* ---------- graph ---------- */
+function edgeCurve(a,b,curve){
+  const mx=(a.x+b.x)/2, my=(a.y+b.y)/2;
+  const dx=b.x-a.x, dy=b.y-a.y, len=Math.hypot(dx,dy)||1;
+  const cx=mx+(-dy/len)*curve, cy=my+(dx/len)*curve;
+  return `M ${a.x} ${a.y} Q ${cx} ${cy} ${b.x} ${b.y}`;
+}
+function renderGraph(){
+  if(!Object.keys(state.pos).length) computeLayout();
+  const S=state.selected||'', rel=S?neighborSet(S):new Set(), hasQ=!!state.search.trim();
+  let html='';
+
+  // parent edges
+  NODES.forEach(n=>{
+    if(!n.parent || !NODE[n.parent]) return;
+    const a=state.pos[n.parent], b=state.pos[n.id]; if(!a||!b) return;
+    const isAct = n.parent===S || n.id===S;
+    let cls='edge edge-tree';
+    if(isAct) cls+=' active'; else if((S && !rel.has(n.id)) || hasQ) cls+=' dim';
+    if(hasQ && !matches(n) && !subtreeMatches(n)) cls+=' dim';
+    html+=`<path class="${cls}" d="${edgeCurve(a,b,0)}"></path>`;
+  });
+  // relation links
+  LINKS.forEach(l=>{
+    const na=NODE[l.from], nb=NODE[l.to]; if(!na||!nb) return;
+    const a=state.pos[l.from], b=state.pos[l.to]; if(!a||!b) return;
+    const isAct = l.from===S || l.to===S;
+    let cls=`edge edge-link edge-${l.type||'relates'}`;
+    if(isAct) cls+=' active'; else if(S || hasQ) cls+=' dim';
+    if(hasQ && !matches(na) && !matches(nb)) cls+=' dim';
+    const lbl=l.label||LINK_LABEL[l.type]||'';
+    html+=`<path class="${cls}" d="${edgeCurve(a,b,18+(l.id||'').length%9)}">${lbl?`<title>${esc(lbl)}</title>`:''}</path>`;
+    if(lbl && isAct){
+      const mx=(a.x+b.x)/2, my=(a.y+b.y)/2;
+      html+=`<text class="edge-label" x="${mx}" y="${my-6}">${esc(short(lbl,12))}<title>${esc(lbl)}</title></text>`;
+    }
+  });
+  // nodes
+  NODES.forEach(n=>{
+    const p=state.pos[n.id]; if(!p) return;
+    const col=TYPE_COLOR[n.type]||'#64748b';
+    const sstate=n.state||'proposed';
+    const sc=STATE_COLOR[sstate]||STATE_COLOR.proposed;
+    const bg=STATE_BG[sstate]||STATE_BG.proposed;
+    const txt=STATE_TEXT[sstate]||STATE_TEXT.proposed;
+    const ts=testStatus(n);
+    const tc=TEST_COLOR[ts]||TEST_COLOR.pending;
+    const isSel=n.id===S, isRel=rel.has(n.id)&&!isSel;
+    let cls='node'; if(isSel) cls+=' selected'; else if(isRel) cls+=' related'; else if(S) cls+=' dim';
+    if(hasQ && !matches(n) && !subtreeMatches(n)) cls+=' dim';
+    html+=`<g class="${cls}" data-id="${n.id}"><title>${esc(n.id+' · '+n.title+' · '+(TYPE_LABEL[n.type]||n.type)+' · 审核：'+STATE_LABEL[sstate]+' · 测试：'+TEST_LABEL[ts])}</title>`;
+    const w=NODE_W, h=NODE_H;
+    if(isSel) html+=`<rect x="${p.x-w/2-5}" y="${p.y-h/2-5}" width="${w+10}" height="${h+10}" rx="14" fill="${col}" opacity=".20"></rect>`;
+    html+=`<rect class="box" x="${p.x-w/2}" y="${p.y-h/2}" width="${w}" height="${h}" rx="10" fill="${bg}" stroke="${col}" stroke-width="${isSel?3.2:2.2}"${isSel?' opacity="1"':''}></rect>`;
+    html+=`<circle cx="${p.x-w/2+17}" cy="${p.y}" r="4.2" fill="${col}" stroke="#fff" stroke-width="1.3"></circle>`;
+    html+=`<text class="nidtxt" x="${p.x-w/2+27}" y="${p.y-3}" fill="${txt}" opacity=".82">${esc(n.id)}</text>`;
+    html+=`<text class="ntitle" x="${p.x-w/2+27}" y="${p.y+11}" fill="${txt}">${esc(short(n.title,12))}</text>`;
+    if(ts!=='pending') html+=`<circle cx="${p.x+w/2-2}" cy="${p.y-h/2+2}" r="4.5" fill="${tc}" stroke="#fff" stroke-width="1.5"></circle>`;
+    html+=`</g>`;
+  });
+  viewport.innerHTML=html;
+}
+
+/* ---------- flat side tree ---------- */
+function renderTree(){
+  let html='';
+  const roots=NODES.filter(n=>!n.parent || !NODE[n.parent]);
+  const walk=(n, depth)=>{
+    if(!n) return;
+    if(state.search.trim() && !subtreeMatches(n)) return;
+    const sc=STATE_COLOR[n.state||'proposed'];
+    const active=n.id===state.selected?' active':'';
+    html+=`<button class="tree-item${active}" data-select="${esc(n.id)}" style="padding-left:${7+depth*12}px">
+      <span class="sdot" style="background:${sc}"></span>
+      <span class="tid">${esc(n.id)}</span>
+      <span class="ttl">${esc(n.title)}</span>
+      <span class="type-tag">${esc(TYPE_LABEL[n.type]||n.type)}</span>
+    </button>`;
+    (kids(n.id)||[]).forEach(c=>walk(c,depth+1));
+  };
+  roots.forEach(r=>walk(r,0));
+  document.getElementById('tree').innerHTML=html||'<div class="empty">没有匹配节点</div>';
+  document.getElementById('treeCount').textContent=NODES.length+' 个节点';
+}
+
+/* ---------- coverage ---------- */
+function coverage(){
+  const hasText=n=>!!((n.content||'').trim());
+  const hasTests=n=>!!((n.tests||'').trim());
+  const features=NODES.filter(n=>n.type==='feature');
+  const pages=NODES.filter(n=>n.type==='page');
+  const controllers=NODES.filter(n=>n.type==='controller');
+  const services=NODES.filter(n=>n.type==='service');
+  const tables=NODES.filter(n=>n.type==='table');
+  const featNoContent=features.filter(f=>!hasText(f));
+  const featNoChildren=features.filter(f=>!f.parent&&!(kids(f.id)||[]).length);
+  const pageNoContent=pages.filter(p=>!hasText(p));
+  const pageNoController=pages.filter(p=>!(kids(p.id)||[]).some(c=>c.type==='controller'||c.type==='page'));
+  const ctrlNoContent=controllers.filter(c=>!hasText(c));
+  const svcNoContent=services.filter(s=>!hasText(s));
+  const tableNoFields=tables.filter(t=>!hasText(t));
+  const unconfirmed=NODES.filter(n=>n.state!=='confirmed');
+  return {featNoContent,featNoChildren,pageNoContent,pageNoController,ctrlNoContent,svcNoContent,tableNoFields,unconfirmed,
+    counts:{nodes:NODES.length,features:features.length,pages:pages.length,controllers:controllers.length,services:services.length,tables:tables.length,withTests:NODES.filter(hasTests).length}};
+}
+function renderCoverage(){
+  const c=coverage();
+  const totalGaps=c.featNoContent.length+c.featNoChildren.length+c.pageNoContent.length+c.pageNoController.length+c.ctrlNoContent.length+c.svcNoContent.length+c.tableNoFields.length;
+  let html=`<h2>覆盖检查</h2><p class="sub">用来提示 AI 还有哪些节点没展开完整。结构项没有缺口且所有节点已审核后，才适合进入按图测试；测试项可选，有可验证内容才写，未写不算缺口。</p>`;
+  html+=`<div class="pending-card" style="cursor:default"><div class="pc-title">${totalGaps?'还有 '+totalGaps+' 个待补项':'结构覆盖完整'}</div><div class="pc-sub">功能 ${c.counts.features} · 页面 ${c.counts.pages} · 控制器 ${c.counts.controllers} · 后台服务 ${c.counts.services} · 数据库表 ${c.counts.tables} · 有测试项 ${c.counts.withTests}/${c.counts.nodes}（可选） · 未确认 ${c.unconfirmed.length}</div></div>`;
+  if(c.featNoContent.length) html+=gapSection('功能节点还没有写功能目标', c.featNoContent.map(n=>({id:n.id,text:n.title+' 还没有写功能目标'})));
+  if(c.featNoChildren.length) html+=gapSection('顶层功能节点还没有拆出页面/控制器/后台服务/数据表', c.featNoChildren.map(n=>({id:n.id,text:n.title+' 还没有子节点'})));
+  if(c.pageNoContent.length) html+=gapSection('页面还没有写布局/页面说明', c.pageNoContent.map(n=>({id:n.id,text:n.title+' 还没有写页面说明'})));
+  if(c.pageNoController.length) html+=gapSection('页面还没有拆出控制器或子页面', c.pageNoController.map(n=>({id:n.id,text:n.title+' 还没有 controller 或 page 子节点'})));
+  if(c.ctrlNoContent.length) html+=gapSection('控制器还没有写功能逻辑', c.ctrlNoContent.map(n=>({id:n.id,text:n.title+' 还没有写具体功能逻辑'})));
+  if(c.svcNoContent.length) html+=gapSection('后台服务还没有写服务说明', c.svcNoContent.map(n=>({id:n.id,text:n.title+' 还没有写后台服务说明'})));
+  if(c.tableNoFields.length) html+=gapSection('数据库表还没有写字段定义（每行：字段 | 类型 | 说明）', c.tableNoFields.map(n=>({id:n.id,text:n.title+' 还没有写字段定义'})));
+  if(!totalGaps) html+=`<div class="empty">没有发现结构缺口。</div>`;
+  document.getElementById('coverageScroll').innerHTML=html;
+}
+function gapSection(title, items){
+  return `<div class="gap-section"><h3>${esc(title)} <span style="color:#9aa5b9;font-weight:500">${items.length}</span></h3>`+items.map(x=>`<div class="gap-card" data-select="${esc(x.id)}"><span class="gid">${esc(x.id)}</span>${esc(x.text)}</div>`).join('')+`</div>`;
+}
+
+/* ---------- detail ---------- */
+function chip(id){
+  const n=NODE[id]; if(!n) return '';
+  const sc=STATE_COLOR[n.state||'proposed'];
+  return `<button class="chip" data-select="${esc(id)}"><span class="cdot" style="background:${sc}"></span><span class="cid">${esc(id)}</span><span class="cttl">${esc(short(n.title,16))}</span></button>`;
+}
+function splitDiffLines(s){
+  s=String(s==null?'':s).replace(/\r\n?/g,'\n');
+  return s===''?[]:s.split('\n');
+}
+function lcsDiffOps(A,B){
+  const n=A.length, m=B.length;
+  const dp=Array.from({length:n+1},()=>new Array(m+1).fill(0));
+  for(let i=n-1;i>=0;i--) for(let j=m-1;j>=0;j--){
+    dp[i][j]=A[i]===B[j]?dp[i+1][j+1]+1:Math.max(dp[i+1][j],dp[i][j+1]);
+  }
+  const out=[]; let i=0, j=0;
+  while(i<n && j<m){
+    if(A[i]===B[j]){ out.push({t:'same',s:A[i]}); i++; j++; }
+    else if(dp[i+1][j] >= dp[i][j+1]){ out.push({t:'del',s:A[i]}); i++; }
+    else { out.push({t:'add',s:B[j]}); j++; }
+  }
+  while(i<n) out.push({t:'del',s:A[i++]});
+  while(j<m) out.push({t:'add',s:B[j++]});
+  return out;
+}
+function diffLines(oldText,newText){
+  return lcsDiffOps(splitDiffLines(oldText),splitDiffLines(newText));
+}
+function splitDiffTokens(s){
+  s=String(s==null?'':s);
+  if(typeof Intl!=='undefined' && Intl.Segmenter){
+    try{
+      const seg=new Intl.Segmenter('zh',{granularity:'word'});
+      return Array.from(seg.segment(s),x=>x.segment);
+    }catch(e){}
+  }
+  return s.match(/[A-Za-z0-9_]+|\s+|[\u4e00-\u9fff]|[^\s]/g)||[];
+}
+function renderWordDiff(oldLine,newLine){
+  const ops=lcsDiffOps(splitDiffTokens(oldLine),splitDiffTokens(newLine));
+  const merged=[];
+  ops.forEach(op=>{
+    const last=merged[merged.length-1];
+    if(last && last.t===op.t) last.s+=op.s;
+    else merged.push({t:op.t,s:op.s});
+  });
+  return merged.map(op=>{
+    if(op.t==='same') return esc(op.s);
+    return `<span class="diff-word ${op.t}">${esc(op.s)}</span>`;
+  }).join('') || ' ';
+}
+function renderDiffPane(oldVal,newVal){
+  const ops=diffLines(oldVal,newVal);
+  const rows=[]; let i=0;
+  while(i<ops.length){
+    if(ops[i].t==='same'){ rows.push(ops[i]); i++; continue; }
+    const dels=[], adds=[];
+    while(i<ops.length && ops[i].t!=='same'){
+      if(ops[i].t==='del') dels.push(ops[i].s); else adds.push(ops[i].s);
+      i++;
+    }
+    const pairs=Math.min(dels.length,adds.length);
+    for(let k=0;k<pairs;k++) rows.push({t:'mod',oldLine:dels[k],newLine:adds[k]});
+    for(let k=pairs;k<dels.length;k++) rows.push({t:'del',s:dels[k]});
+    for(let k=pairs;k<adds.length;k++) rows.push({t:'add',s:adds[k]});
+  }
+  return `<div class="diff-view">${rows.map(op=>{
+    if(op.t==='mod') return `<div class="diff-line mod"><span class="diff-gutter">~</span><span class="diff-text">${renderWordDiff(op.oldLine,op.newLine)}</span></div>`;
+    const gutter=op.t==='del'?'-':op.t==='add'?'+':' ';
+    return `<div class="diff-line ${op.t}"><span class="diff-gutter">${gutter}</span><span class="diff-text">${esc(op.s)||' '}</span></div>`;
+  }).join('')}</div>`;
+}
+function renderDetail(){
+  const n=(state.selected&&NODE[state.selected])||NODES.find(x=>!x.parent)||NODES[0];
+  if(!n) return;
+  const p=nodePath(n);
+  const crumb=p.map((x,i)=>`<button data-select="${esc(x.id)}">${esc(x.id)} ${esc(short(x.title,8))}</button>`+(i<p.length-1?'<span>›</span>':'')).join('');
+  const stateLabel=STATE_LABEL[n.state]||n.state;
+  const ts=testStatus(n);
+  const reviewed=(n.state||'proposed')==='confirmed';
+  const nodeName=`${n.id} ${n.title}`;
+  const reviewBtn = LIVE
+    ? `<button class="btn ${reviewed?'':'green'}" data-review="${reviewed?'0':'1'}">${reviewed?'取消审核（设为未审核）':'标记为已审核'}</button>`
+    : `<span class="note">通过 serve 启动 HTTP 页面后可直接标记审核状态</span>`;
+  document.getElementById('detailHead').innerHTML=`
+    <div class="crumb">${crumb}</div>
+    <div class="idline"><span class="nid">${esc(n.id)}</span><span class="ntype">${esc(TYPE_LABEL[n.type]||n.type)}</span><span class="nstate ${esc(n.state||'proposed')}">${esc(stateLabel)}</span><span class="ntype" style="color:${TEST_COLOR[ts]}">${esc(TEST_LABEL[ts]||ts)}</span></div>
+    <h2>${esc(n.title)}</h2>
+    <div class="actions">
+      ${reviewBtn}
+      <button class="btn primary" data-copy="node">复制节点名称</button>
+      <button class="btn" data-focus="1">图中定位</button>
+    </div>`;
+
+  let html='';
+  const prev=n.previous&&typeof n.previous==='object'?n.previous:{};
+  const diffFields=Object.keys(prev).filter(f=>String(prev[f]==null?'':prev[f])!==String(n[f]==null?'':n[f]));
+  if(diffFields.length){
+    const fieldLabels={title:'标题',content:CONTENT_TITLE[n.type]||'内容',summary:'摘要 / 范围',tests:'测试项',notes:'额外说明',questions:'待确认事项'};
+    html+=`<div class="section"><h3>修改对比（待复核）</h3><div class="diff-wrap"><div class="diff-hint">~ 行为同一条内的词语级对比：红色删除线是旧内容，绿色是新增内容；整行新增/删除仍用 + / -；确认通过后旧内容会彻底删除。</div>${diffFields.map(f=>{
+      const oldVal=prev[f]==null?'':String(prev[f]);
+      const newVal=n[f]==null?'':String(n[f]);
+      const note=oldVal===''?'新增内容':newVal===''?'删除内容':'';
+      return `<div class="diff-field"><div class="diff-field-title">${esc(fieldLabels[f]||f)}${note?`<span class="diff-field-note">${note}</span>`:''}</div>${renderDiffPane(oldVal,newVal)}</div>`;
+    }).join('')}</div></div>`;
+  }
+  const qText=(n.questions||'').trim();
+  const decSaved=n.decision||'';
+  if(qText || decSaved.trim()){
+    const draft=state.decisionDrafts[n.id];
+    const decValue=draft!==undefined?draft:decSaved;
+    const dirty=draft!==undefined && draft!==decSaved;
+    html+=`<div class="section"><h3>${qText?'待确认事项':'决策结果'}</h3>`;
+    if(qText) html+=`<div class="question-box">${multiline(n.questions)}</div>`;
+    if(LIVE){
+      html+=`<div class="decision-wrap"><div class="decision-label">${qText?'你的决策结果':'已保存的决策结果'}</div><textarea class="decision-input" id="decisionInput" data-decision-input="${esc(n.id)}" placeholder="输入具体决策结果…">${esc(decValue)}</textarea><div class="decision-actions"><button class="btn primary" data-save-decision="${esc(n.id)}">保存决策</button><span class="decision-status" id="decisionStatus">${dirty?'有未保存修改':(decSaved.trim()?'已保存':'尚未保存')}</span></div></div>`;
+    } else if(decSaved.trim()){
+      html+=`<div class="decision-wrap"><div class="decision-label">已保存的决策结果</div><div class="decision-saved">${multiline(decSaved)}</div></div>`;
+    } else {
+      html+=`<div class="note">通过 serve 启动 HTTP 页面后可直接输入并保存决策结果。</div>`;
+    }
+    html+=`</div>`;
+  }
+  html+=`<div class="section"><h3>测试状态</h3><div class="box"><span style="color:${TEST_COLOR[ts]};font-weight:700">${esc(TEST_LABEL[ts]||ts)}</span>${n.test_note?`<div style="margin-top:6px">${multiline(n.test_note)}</div>`:''}</div></div>`;
+  if(n.content) html+= n.type==='table' ? `<div class="section"><h3>${esc(CONTENT_TITLE.table)}</h3>${renderTableContent(n.content)}</div>` : `<div class="section"><h3>${esc(CONTENT_TITLE[n.type]||'内容')}</h3><div class="box">${multiline(n.content)}</div></div>`;
+  if(n.summary && n.summary!==n.content) html+=`<div class="section"><h3>摘要 / 范围</h3><div class="box">${multiline(n.summary)}</div></div>`;
+  if((n.notes||'').trim()) html+=`<div class="section"><h3>额外说明</h3><div class="box">${multiline(n.notes)}</div></div>`;
+  if(!n.content && !n.summary) html+=`<div class="section"><h3>${esc(CONTENT_TITLE[n.type]||'内容')}</h3><div class="empty">这个节点还没有内容，复制节点名称发给 AI，让它继续展开。</div></div>`;
+  html+=`<div class="section"><h3>测试项（可选）</h3>${(n.tests||'').trim()?`<div class="box">${multiline(n.tests)}</div>`:`<div class="empty">这个节点没有写测试项。</div>`}</div>`;
+
+  const ch=kids(n.id)||[];
+  if(ch.length){
+    html+=`<div class="section"><h3>子节点 · ${ch.length}</h3><div class="chip-wrap">${ch.map(c=>chip(c.id)).join('')}</div></div>`;
+  } else if(n.type==='feature' || n.type==='page' || n.type==='service'){
+    html+=`<div class="section"><h3>子节点</h3><div class="empty">还没有展开子节点。</div></div>`;
+  }
+
+  const out=LINKS.filter(l=>l.from===n.id), inc=LINKS.filter(l=>l.to===n.id);
+  if(out.length||inc.length){
+    html+=`<div class="section"><h3>关系</h3>`;
+    if(out.length) html+=`<div class="note" style="margin:0 0 5px">指向</div><div class="chip-wrap">${out.map(l=>chip(l.to)).join('')}</div>`;
+    if(inc.length) html+=`<div class="note" style="margin:8px 0 5px">被引用</div><div class="chip-wrap">${inc.map(l=>chip(l.from)).join('')}</div>`;
+    html+=`</div>`;
+  }
+  document.getElementById('detailScroll').innerHTML=html;
+  document.getElementById('detailScroll').scrollTop=0;
+
+  // bind copy actions
+  document.getElementById('detailHead').querySelectorAll('[data-copy]').forEach(btn=>{
+    btn.onclick=()=>{
+      if(btn.dataset.copy==='node') copyText(nodeName,'已复制：'+nodeName);
+    };
+  });
+}
+async function saveDecision(id){
+  if(!LIVE || !id) return;
+  const ta=document.getElementById('decisionInput');
+  const btn=document.querySelector('[data-save-decision]');
+  const st=document.getElementById('decisionStatus');
+  if(!ta || !btn) return;
+  if(btn.disabled) return;
+  const value=ta.value;
+  const oldText=btn.textContent;
+  btn.disabled=true; btn.textContent='保存中…';
+  if(st) st.textContent='保存中…';
+  try{
+    const res=await fetch('/api/decision',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({id,decision:value})});
+    const j=await res.json();
+    if(!res.ok || !j.ok){
+      if(st) st.textContent=j.error||'保存失败';
+      toast(j.error||'保存失败');
+      btn.disabled=false; btn.textContent=oldText;
+      return;
+    }
+    const saved=typeof j.decision==='string'?j.decision:value.trim();
+    const n=NODE[id];
+    if(n){
+      n.decision=saved;
+      if(j.node && j.node.updated_at) n.updated_at=j.node.updated_at;
+    }
+    delete state.decisionDrafts[id];
+    if(j.version) graphVersion=j.version;
+    if(ta.value!==saved) ta.value=saved;
+    if(st) st.textContent=saved?'已保存':'尚未保存';
+    btn.disabled=false; btn.textContent=oldText;
+    toast(saved?'决策结果已保存':'决策结果已清空');
+  }catch(e){
+    if(st) st.textContent='保存失败';
+    btn.disabled=false; btn.textContent=oldText;
+    toast('保存失败：无法连接本地服务');
+  }
+}
+async function toggleReview(reviewed){
+  if(!LIVE) return;
+  const id=state.selected; if(!id) return;
+  const n=NODE[id]; if(!n) return;
+  const btn=document.querySelector('#detailHead [data-review]');
+  const oldText=btn?btn.textContent:'';
+  if(btn){ if(btn.disabled) return; btn.disabled=true; btn.textContent='保存中…'; }
+  try{
+    const res=await fetch('/api/review',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({id,reviewed:!!reviewed})});
+    const j=await res.json();
+    if(!res.ok || !j.ok){
+      toast(j.error||'保存失败');
+      if(btn){ btn.disabled=false; btn.textContent=oldText; }
+      return;
+    }
+    const brief=j.node||{};
+    n.state=brief.state||(reviewed?'confirmed':'proposed');
+    if(reviewed) delete n.previous;
+    if(brief.updated_at) n.updated_at=brief.updated_at;
+    if(j.version) graphVersion=j.version;
+    state.selected=id;
+    try{ history.replaceState(null,'','#node='+encodeURIComponent(id)); }catch(e){}
+    const ds=document.getElementById('detailScroll');
+    const detailTop=ds?ds.scrollTop:0;
+    const scrollTops={};
+    ['pendingScroll','acceptScroll','coverageScroll'].forEach(pid=>{
+      const el=document.getElementById(pid); if(el) scrollTops[pid]=el.scrollTop;
+    });
+    renderStats(); renderTree(); renderGraph(); renderDetail();
+    if(ds) ds.scrollTop=detailTop;
+    if(state.mode==='pending') renderPending();
+    if(state.mode==='accept') renderAccept();
+    if(state.mode==='coverage') renderCoverage();
+    ['pendingScroll','acceptScroll','coverageScroll'].forEach(pid=>{
+      const el=document.getElementById(pid); if(el && scrollTops[pid]!=null) el.scrollTop=scrollTops[pid];
+    });
+    toast(reviewed?'已标记为已审核':'已设为未审核');
+  }catch(e){
+    if(btn){ btn.disabled=false; btn.textContent=oldText; }
+    toast('保存失败：无法连接本地服务');
+  }
+}
+
+/* ---------- pending ---------- */
+function renderPending(){
+  const items=NODES.filter(n=>n.state!=='confirmed');
+  let html=`<h2>待审核节点 <span style="font-weight:500;color:#9aa5b9;font-size:13px">${items.length}</span></h2><p class="sub">这里列出所有未审核的节点。点节点查看详情；通过 serve 打开的页面可直接在右侧标记“已审核 / 未审核”，也可以复制节点名称发给 AI。</p>`;
+  if(!items.length) html+='<div class="empty">没有待审核或需复核的节点。</div>';
+  items.forEach(n=>{
+    const path=nodePath(n).slice(0,-1).map(x=>x.title).join(' / ');
+    const st=n.state==='needs_review'?'需复核':'未审核';
+    const cls=n.state==='needs_review'?'review':'';
+    const ts=testStatus(n);
+    html+=`<div class="pending-card ${n.id===state.selected?'active':''}" data-select="${esc(n.id)}">
+      <div class="pc-top"><span class="pc-id">${esc(n.id)}</span><span class="pc-type">${esc(TYPE_LABEL[n.type]||n.type)}</span><span class="pc-state ${cls}">${st}</span>${ts!=='pending'?`<span class="pc-state ${ts==='pass'?'ok':'fail'}">${TEST_LABEL[ts]}</span>`:''}</div>
+      <div class="pc-title">${esc(n.title)}</div>
+      <div class="pc-sub">${esc(path||'顶层功能')}${n.summary?' · '+esc(short(n.summary,40)):''}</div>
+    </div>`;
+  });
+  document.getElementById('pendingScroll').innerHTML=html;
+}
+
+/* ---------- acceptance overview ---------- */
+function renderAccept(){
+  const items=NODES.filter(n=>(!state.search.trim() || matches(n)));
+  const all=NODES;
+  const reviewed=all.filter(n=>n.state==='confirmed').length;
+  const needs=all.filter(n=>n.state==='needs_review').length;
+  const unreviewed=all.filter(n=>n.state!=='confirmed').length;
+  const passed=all.filter(n=>testStatus(n)==='pass').length;
+  const failed=all.filter(n=>testStatus(n)==='fail').length;
+  const untested=all.filter(n=>testStatus(n)==='pending').length;
+  let html=`<h2>验收总览</h2><p class="sub">所有节点的审核状态和测试状态一页查看；点任意一行可跳到右侧详情。审核状态由你在 HTTP 页面标记，测试状态由 AI 在测试阶段通过 set-test 写入。</p>`;
+  html+=`<div style="display:flex;gap:10px;flex-wrap:wrap;margin-bottom:14px">
+    <div class="pending-card" style="flex:1;min-width:185px;cursor:default"><div class="pc-title">审核进度</div><div class="pc-sub" style="font-size:12px;line-height:1.8"><b style="color:#16855b">${reviewed}</b> 已审核 · <b style="color:#64748b">${unreviewed}</b> 未审核${needs?`（其中 <b style="color:#ca8a04">${needs}</b> 需复核）`:''}</div></div>
+    <div class="pending-card" style="flex:1;min-width:185px;cursor:default"><div class="pc-title">测试进度</div><div class="pc-sub" style="font-size:12px;line-height:1.8"><b style="color:#0e9bd6">${passed}</b> 通过 · <b style="color:#dc2626">${failed}</b> 不通过 · <b style="color:#738097">${untested}</b> 未测</div></div>
+  </div>`;
+  if(!items.length) html+='<div class="empty">没有匹配节点。</div>';
+  items.forEach(n=>{
+    const path=nodePath(n).slice(0,-1).map(x=>x.title).join(' / ');
+    const st=n.state||'proposed';
+    const ts=testStatus(n);
+    const stCls=st==='confirmed'?'ok':st==='needs_review'?'review':'';
+    const stLabel=STATE_LABEL[st]||st;
+    const tsCls=ts==='pass'?'ok':ts==='fail'?'fail':'test-pending';
+    html+=`<div class="pending-card ${n.id===state.selected?'active':''}" data-select="${esc(n.id)}">
+      <div class="pc-top"><span class="pc-id">${esc(n.id)}</span><span class="pc-type">${esc(TYPE_LABEL[n.type]||n.type)}</span><span class="pc-state ${stCls}">审核：${stLabel}</span><span class="pc-state ${tsCls}">测试：${TEST_LABEL[ts]||ts}</span></div>
+      <div class="pc-title">${esc(n.title)}</div>
+      <div class="pc-sub">${esc(path||'顶层功能')}${n.test_note?' · '+esc(short(n.test_note,60)):''}</div>
+    </div>`;
+  });
+  document.getElementById('acceptScroll').innerHTML=html;
+}
+
+/* ---------- stats / modes ---------- */
+function renderStats(){
+  const items=NODES;
+  const confirmed=items.filter(n=>n.state==='confirmed').length;
+  const unreviewed=items.filter(n=>n.state!=='confirmed').length;
+  const review=items.filter(n=>n.state==='needs_review').length;
+  const passed=items.filter(n=>testStatus(n)==='pass').length;
+  const failed=items.filter(n=>testStatus(n)==='fail').length;
+  const untested=items.filter(n=>testStatus(n)==='pending').length;
+  document.getElementById('projectTitle').textContent=(DATA.project&&DATA.project.title||'需求图')+' · 需求图';
+  document.getElementById('stats').innerHTML=`
+    <span><b>${NODES.length}</b> 节点</span>
+    <span><i class="stat-dot" style="background:#16855b"></i><b>${confirmed}</b> 已审核</span>
+    <span><i class="stat-dot" style="background:#64748b"></i><b>${unreviewed}</b> 未审核</span>
+    ${review?`<span><i class="stat-dot" style="background:#ca8a04"></i><b>${review}</b> 需复核</span>`:''}
+    <span><i class="stat-dot" style="background:#0e9bd6"></i><b>${passed}</b> 测试通过</span>
+    <span><i class="stat-dot" style="background:#dc2626"></i><b>${failed}</b> 测试不通过</span>
+    <span><i class="stat-dot" style="background:#9aa6b9"></i><b>${untested}</b> 未测</span>`;
+}
+function setMode(mode){
+  state.mode=mode;
+  document.querySelectorAll('.tab').forEach(b=>b.classList.toggle('active',b.dataset.mode===mode));
+  document.querySelectorAll('.view').forEach(v=>v.classList.remove('active'));
+  const viewId=mode==='graph'?'graphView':mode==='pending'?'pendingView':mode==='accept'?'acceptView':'coverageView';
+  document.getElementById(viewId).classList.add('active');
+  if(mode==='graph'){ renderGraph(); if(!state.didFit){fitGraph();state.didFit=true;} }
+  if(mode==='pending') renderPending();
+  if(mode==='accept') renderAccept();
+  if(mode==='coverage') renderCoverage();
+}
+function selectNode(id,focus){
+  if(!NODE[id]) return;
+  state.selected=id;
+  try{ history.replaceState(null,'','#node='+encodeURIComponent(id)); }catch(e){}
+  renderTree(); renderGraph(); renderDetail();
+  if(state.mode==='pending') renderPending();
+  if(state.mode==='accept') renderAccept();
+  if(state.mode==='coverage') renderCoverage();
+  if(focus && state.mode!=='graph') setMode('graph');
+  if(focus) requestAnimationFrame(()=>focusNode(id));
+}
+
+document.getElementById('tabs').addEventListener('click',e=>{const b=e.target.closest('[data-mode]'); if(b) setMode(b.dataset.mode);});
+document.getElementById('search').addEventListener('input',e=>{state.search=e.target.value; renderTree(); renderGraph(); if(state.mode==='pending') renderPending(); if(state.mode==='accept') renderAccept(); if(state.mode==='coverage') renderCoverage();});
+document.getElementById('tree').addEventListener('click',e=>{const b=e.target.closest('[data-select]'); if(b) selectNode(b.dataset.select,false);});
+document.querySelector('.center').addEventListener('click',e=>{
+  if(e.target.closest('#graphSvg')) return;
+  const s=e.target.closest('[data-select]'); if(s) selectNode(s.dataset.select,false);
+});
+svg.addEventListener('click',e=>{ if(state.dragged) return; const g=e.target.closest('.node'); if(g) selectNode(g.dataset.id,false); });
+document.getElementById('detailScroll').addEventListener('click',e=>{
+  const sv=e.target.closest('[data-save-decision]'); if(sv){ saveDecision(sv.dataset.saveDecision); return; }
+  const b=e.target.closest('[data-select]'); if(b) selectNode(b.dataset.select,false);
+});
+document.getElementById('detailScroll').addEventListener('input',e=>{
+  const ta=e.target.closest('[data-decision-input]');
+  if(!ta) return;
+  const id=ta.dataset.decisionInput;
+  state.decisionDrafts[id]=ta.value;
+  const n=NODE[id];
+  const st=document.getElementById('decisionStatus');
+  if(st) st.textContent=(n && ta.value===(n.decision||''))?'已保存':'有未保存修改';
+});
+document.getElementById('detailScroll').addEventListener('keydown',e=>{
+  const ta=e.target.closest('[data-decision-input]');
+  if(ta && (e.ctrlKey||e.metaKey) && e.key==='Enter'){ e.preventDefault(); saveDecision(ta.dataset.decisionInput); }
+});
+document.getElementById('detailHead').addEventListener('click',e=>{
+  const rv=e.target.closest('[data-review]'); if(rv){ toggleReview(rv.dataset.review==='1'); return; }
+  const b=e.target.closest('[data-select]'); if(b){selectNode(b.dataset.select,false); return;}
+  const f=e.target.closest('[data-focus]'); if(f) selectNode(state.selected,true);
+});
+// node drag / pan / pinch zoom
+let drag=null, pinch=null, nodeDrag=null, renderRaf=0;
+const pointers=new Map();
+function pDist(a,b){ return Math.hypot(a.x-b.x,a.y-b.y); }
+function pMid(a,b){ return {x:(a.x+b.x)/2,y:(a.y+b.y)/2}; }
+function scheduleGraphRender(){
+  if(renderRaf) return;
+  renderRaf=requestAnimationFrame(()=>{ renderRaf=0; renderGraph(); });
+}
+function commitNodeDrag(){
+  if(!nodeDrag) return;
+  if(nodeDrag.moved && state.pos[nodeDrag.id]){
+    state.manualPos[nodeDrag.id]={x:state.pos[nodeDrag.id].x,y:state.pos[nodeDrag.id].y};
+    saveManualPositions();
+  }
+  nodeDrag=null;
+}
+function startPinch(){
+  const pts=[...pointers.values()];
+  if(pts.length<2) return;
+  const a=pts[0], b=pts[1];
+  const m=pMid(a,b), r=svg.getBoundingClientRect();
+  pinch={dist:Math.max(1,pDist(a,b)), mx:m.x-r.left, my:m.y-r.top, k:state.transform.k, x:state.transform.x, y:state.transform.y};
+  if(nodeDrag){ commitNodeDrag(); renderGraph(); }
+  drag=null;
+  state.dragged=true;
+  svg.classList.add('dragging');
+}
+svg.addEventListener('pointerdown',e=>{
+  if(e.pointerType==='mouse' && e.button!==0) return;
+  pointers.set(e.pointerId,{x:e.clientX,y:e.clientY});
+  if(pointers.size===1){
+    const g=e.target.closest('.node');
+    const id=g?g.dataset.id:'';
+    const p=id?state.pos[id]:null;
+    if(id && p){
+      nodeDrag={id,pointerId:e.pointerId,startX:e.clientX,startY:e.clientY,x:p.x,y:p.y,moved:false};
+      drag=null;
+    } else {
+      nodeDrag=null;
+      drag={x:e.clientX,y:e.clientY,tx:state.transform.x,ty:state.transform.y,moved:false,pointerId:e.pointerId};
+    }
+    state.dragged=false;
+  } else if(pointers.size===2){
+    startPinch();
+    pointers.forEach((_,id)=>{ try{svg.setPointerCapture(id);}catch(_){} });
+  }
+});
+window.addEventListener('pointermove',e=>{
+  const p=pointers.get(e.pointerId); if(!p) return;
+  p.x=e.clientX; p.y=e.clientY;
+  if(pinch && pointers.size>=2){
+    const pts=[...pointers.values()].slice(0,2);
+    const m=pMid(pts[0],pts[1]), r=svg.getBoundingClientRect();
+    const mx=m.x-r.left, my=m.y-r.top;
+    const dist=Math.max(1,pDist(pts[0],pts[1]));
+    const nk=Math.min(3.2,Math.max(0.25,pinch.k*(dist/pinch.dist)));
+    const gx=(pinch.mx-pinch.x)/pinch.k, gy=(pinch.my-pinch.y)/pinch.k;
+    state.transform={k:nk,x:mx-gx*nk,y:my-gy*nk};
+    applyTransform();
+    return;
+  }
+  if(nodeDrag && nodeDrag.pointerId===e.pointerId){
+    const dx=e.clientX-nodeDrag.startX, dy=e.clientY-nodeDrag.startY;
+    if(!nodeDrag.moved && Math.abs(dx)+Math.abs(dy)>4){
+      nodeDrag.moved=true; state.dragged=true; svg.classList.add('dragging');
+      try{ svg.setPointerCapture(e.pointerId); }catch(_){}
+    }
+    if(nodeDrag.moved){
+      const n=state.pos[nodeDrag.id]; if(!n) return;
+      state.pos[nodeDrag.id]={...n,x:nodeDrag.x+dx/state.transform.k,y:nodeDrag.y+dy/state.transform.k};
+      scheduleGraphRender();
+    }
+    return;
+  }
+  if(drag && drag.pointerId===e.pointerId){
+    const dx=e.clientX-drag.x, dy=e.clientY-drag.y;
+    if(!drag.moved && Math.abs(dx)+Math.abs(dy)>4){
+      drag.moved=true; state.dragged=true; svg.classList.add('dragging');
+      try{ svg.setPointerCapture(e.pointerId); }catch(_){}
+    }
+    if(drag.moved){ state.transform.x=drag.tx+dx; state.transform.y=drag.ty+dy; applyTransform(); }
+  }
+});
+function endPointer(e){
+  const had=pointers.has(e.pointerId);
+  pointers.delete(e.pointerId);
+  const nodeMoved=!!(nodeDrag && nodeDrag.pointerId===e.pointerId && nodeDrag.moved);
+  if(nodeDrag && nodeDrag.pointerId===e.pointerId){
+    commitNodeDrag();
+    if(nodeMoved){ if(renderRaf){cancelAnimationFrame(renderRaf);renderRaf=0;} renderGraph(); }
+  }
+  if(pointers.size<2) pinch=null;
+  if(pointers.size===0){
+    if((drag&&drag.moved) || state.dragged) setTimeout(()=>{ state.dragged=false; }, 0);
+    drag=null; svg.classList.remove('dragging');
+    nodeDrag=null;
+  } else if(pointers.size===1 && had){
+    const rest=[...pointers.entries()][0];
+    drag={x:rest[1].x,y:rest[1].y,tx:state.transform.x,ty:state.transform.y,moved:true,pointerId:rest[0]};
+    state.dragged=true;
+  }
+}
+window.addEventListener('pointerup',endPointer);
+window.addEventListener('pointercancel',endPointer);
+svg.addEventListener('lostpointercapture',e=>{ if(e.target===svg && pointers.has(e.pointerId)) endPointer(e); });
+svg.addEventListener('touchmove',e=>{ if(e.cancelable) e.preventDefault(); },{passive:false});
+svg.addEventListener('contextmenu',e=>e.preventDefault());
+svg.addEventListener('gesturestart',e=>e.preventDefault());
+svg.addEventListener('wheel',e=>{
+  e.preventDefault(); const r=svg.getBoundingClientRect(); const mx=e.clientX-r.left,my=e.clientY-r.top;
+  const t=state.transform, lx=(mx-t.x)/t.k, ly=(my-t.y)/t.k;
+  const nk=Math.min(3.2,Math.max(0.25,t.k*(e.deltaY<0?1.12:0.89)));
+  state.transform={k:nk,x:mx-lx*nk,y:my-ly*nk}; applyTransform();
+},{passive:false});
+window.addEventListener('resize',()=>{ if(state.mode==='graph'&&!state.didFit){fitGraph();state.didFit=true;} });
+document.getElementById('resetLayout').addEventListener('click',()=>{
+  state.manualPos={};
+  try{ localStorage.removeItem(layoutStorageKey()); }catch(e){}
+  computeLayout(); fitGraph(); renderGraph();
+  toast('已重置节点布局');
+});
+
+/* live sync */
+function graphStructureKey(){
+  return NODES.map(n=>n.id+'|'+(n.parent||'')+'|'+(n.type||'')).sort().join(';');
+}
+function replaceGraphData(data){
+  DATA.project = data.project || {};
+  NODES.length = 0;
+  (data.nodes||[]).forEach(n=>NODES.push(n));
+  LINKS.length = 0;
+  (data.links||[]).forEach(l=>LINKS.push(l));
+  Object.keys(NODE).forEach(k=>delete NODE[k]);
+  NODES.forEach(n=>NODE[n.id]=n);
+  Object.keys(CHILDREN).forEach(k=>delete CHILDREN[k]);
+  const cm = childrenMap();
+  Object.keys(cm).forEach(k=>CHILDREN[k]=cm[k]);
+  let staleManual=false;
+  Object.keys(state.manualPos).forEach(id=>{ if(!NODE[id]){ delete state.manualPos[id]; staleManual=true; } });
+  if(staleManual) saveManualPositions();
+}
+function applyGraphData(data, silent){
+  const prevSelected = state.selected;
+  const prevStruct = graphStructureKey();
+  const prevPos = prevSelected ? state.pos[prevSelected] : null;
+  const prevT = {k:state.transform.k, x:state.transform.x, y:state.transform.y};
+  const detailEl = document.getElementById('detailScroll');
+  const detailTop = detailEl ? detailEl.scrollTop : 0;
+  const scrollIds = ['pendingScroll','acceptScroll','coverageScroll'];
+  const scrollTops = {};
+  scrollIds.forEach(pid=>{ const el=document.getElementById(pid); if(el) scrollTops[pid]=el.scrollTop; });
+
+  replaceGraphData(data);
+  const structChanged = prevStruct !== graphStructureKey();
+  if(prevSelected && !NODE[prevSelected]){
+    const r0 = NODES.find(n=>!n.parent) || NODES[0];
+    state.selected = r0 ? r0.id : '';
+    try{ history.replaceState(null,'',location.pathname+location.search); }catch(e){}
+  }
+  if(structChanged || !Object.keys(state.pos).length || NODES.some(n=>!state.pos[n.id])){
+    state.pos = {};
+    computeLayout();
+    if(prevSelected && NODE[prevSelected] && prevPos && state.pos[prevSelected]){
+      const np = state.pos[prevSelected];
+      state.transform = {k:prevT.k, x:prevT.x + (prevPos.x - np.x)*prevT.k, y:prevT.y + (prevPos.y - np.y)*prevT.k};
+      applyTransform();
+    } else {
+      fitGraph();
+      state.didFit = true;
+    }
+  }
+
+  renderStats(); renderTree(); renderGraph(); renderDetail();
+  if(detailEl) detailEl.scrollTop = (state.selected===prevSelected) ? detailTop : 0;
+  if(state.mode==='pending') renderPending();
+  if(state.mode==='accept') renderAccept();
+  if(state.mode==='coverage') renderCoverage();
+  scrollIds.forEach(pid=>{
+    const el = document.getElementById(pid);
+    if(el && scrollTops[pid]!=null && state.selected===prevSelected) el.scrollTop = scrollTops[pid];
+  });
+  if(!silent) toast('需求图已更新');
+}
+async function pollGraphVersion(){
+  if(!LIVE || graphSyncBusy || document.hidden) return;
+  graphSyncBusy = true;
+  try{
+    const vr = await fetch('/api/version',{cache:'no-store'});
+    if(!vr.ok) return;
+    const v = await vr.json();
+    if(!v.version || v.version === graphVersion) return;
+    const gr = await fetch('/api/graph',{cache:'no-store'});
+    if(!gr.ok) return;
+    const data = await gr.json();
+    if(v.version !== graphVersion){
+      applyGraphData(data, false);
+      graphVersion = v.version;
+    }
+  }catch(e){}
+  finally{ graphSyncBusy = false; }
+}
+
+/* boot */
+state.selected='';
+try{
+  const m=location.hash.match(/^#node=(.+)$/);
+  if(m){ const id=decodeURIComponent(m[1]); if(NODE[id]) state.selected=id; }
+}catch(e){}
+if(!state.selected){ const r0=NODES.find(n=>!n.parent)||NODES[0]; if(r0) state.selected=r0.id; }
+loadManualPositions();
+computeLayout();
+renderStats(); renderTree(); renderGraph(); renderDetail();
+requestAnimationFrame(()=>{fitGraph();state.didFit=true;});
+if(LIVE){
+  setInterval(pollGraphVersion, 900);
+  document.addEventListener('visibilitychange',()=>{ if(!document.hidden) pollGraphVersion(); });
+}
+</script>
+</body>
+</html>
